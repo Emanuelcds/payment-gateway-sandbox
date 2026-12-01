@@ -10,6 +10,8 @@ const API_KEY = process.env.API_KEY;
 
 const payments = new Map();
 
+const db = require('./db');
+
 // Únicos cartões aceitos. O resultado depende só do número.
 const TEST_CARDS = {
   '4242424242424242': { ok: true },
@@ -70,7 +72,10 @@ app.post('/v1/payments', (req, res) => {
     created: new Date().toISOString(),
   };
 
-  payments.set(payment.id, payment);
+  db.prepare(
+    'INSERT INTO payments (id, status, amount, currency, customer, items, created) VALUES (?, ?, ?, ?, ?, ?, ?)'
+  ).run(payment.id, payment.status, payment.amount, payment.currency, JSON.stringify(payment.customer), JSON.stringify(payment.items), payment.created);
+
   res.status(201).json(payment);
 });
 
