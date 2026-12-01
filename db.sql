@@ -1,6 +1,6 @@
 CREATE TABLE IF NOT EXISTS payments (
     id TEXT PRIMARY KEY NOT NULL,
-    status TEXT NOT NULL CHECK (status in ('requires_payment_method', 'succeeded', 'failed', 'refunded')) DEFAULT 'requires_payment_method',
+    status TEXT NOT NULL CHECK (status in ('requires_payment_method', 'succeeded', 'canceled', 'failed', 'refunded')) DEFAULT 'requires_payment_method',
     amount INTEGER NOT NULL,
     currency TEXT NOT NULL,
     customer TEXT NOT NULL,
