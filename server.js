@@ -19,6 +19,16 @@ const TEST_CARDS = {
   '4000000000009995': { ok: false, code: 'insufficient_funds', message: 'Saldo insuficiente.' },
 };
 
+function formatarPagamento(linha) {
+  return {
+    ...linha, 
+    customer: JSON.parse(linha.customer),
+    items: JSON.parse(linha.items),
+    card: JSON.parse(linha.card),
+    failure: JSON.parse(linha.failure),
+  };
+}
+
 // Rota pública, sem chave
 app.get('/health', (req, res) => {
   res.json({ ok: true });
@@ -92,7 +102,7 @@ app.get('/v1/payments', (req, res) => {
 
 // Consultar um pagamento
 app.get('/v1/payments/:id', (req, res) => {
-  const payment = payments.get(req.params.id);
+  const payment = db.prepare('SELECT * FROM payments WHERE id = ?').get(req.params.id);
 
   if (!payment) {
     return res.status(404).json({
@@ -100,7 +110,7 @@ app.get('/v1/payments/:id', (req, res) => {
     });
   }
 
-  res.json(payment);
+  res.json(formatarPagamento(payment));
 });
 
 // Confirmar pagamento com cartão de teste
