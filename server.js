@@ -91,13 +91,15 @@ app.post('/v1/payments', (req, res) => {
 
 // Listar pagamentos (filtro opcional: ?status=succeeded)
 app.get('/v1/payments', (req, res) => {
-  let lista = [...payments.values()].reverse();
+  let lista = db.prepare('SELECT * FROM payments ORDER BY created DESC').all();
 
   if (req.query.status) {
-    lista = lista.filter((p) => p.status === req.query.status);
+    lista = db.prepare('SELECT * WHERE id = ? ORDER BY created DESC').all(req.query.status);
+  } else {
+    lista = db.prepare('SELECT * ORDER BY created DESC').all();
   }
 
-  res.json({ data: lista });
+  res.json({ data: lista.map(formatarPagamento)} );
 });
 
 // Consultar um pagamento
