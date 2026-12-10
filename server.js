@@ -8,8 +8,6 @@ app.use(express.json());
 const PORT = process.env.PORT || 4000;
 const API_KEY = process.env.API_KEY;
 
-const payments = new Map();
-
 const db = require('./db');
 
 // Únicos cartões aceitos. O resultado depende só do número.
@@ -91,13 +89,17 @@ app.post('/v1/payments', (req, res) => {
 
 // Listar pagamentos (filtro opcional: ?status=succeeded)
 app.get('/v1/payments', (req, res) => {
-  let lista = db.prepare('SELECT * FROM payments ORDER BY created DESC').all();
+  let sql = 'SELECT * FROM payments';
+  const params = [];
 
   if (req.query.status) {
-    lista = db.prepare('SELECT * WHERE id = ? ORDER BY created DESC').all(req.query.status);
-  } else {
-    lista = db.prepare('SELECT * ORDER BY created DESC').all();
+    sql += 'WHERE status = ?'  
+    params.push(req.query.status);
   }
+
+  sql += 'ORDER BY created DESC';
+
+  const lista = db.prepare(sql).all(...params);
 
   res.json({ data: lista.map(formatarPagamento)} );
 });
@@ -117,8 +119,21 @@ app.get('/v1/payments/:id', (req, res) => {
 
 // Confirmar pagamento com cartão de teste
 app.post('/v1/payments/:id/confirm', async (req, res) => {
-  const payment = payments.get(req.params.id);
+  const linha = db.prepare(
+    'SELECT * FROM payments WHERE id = ?'
+  ).get(req.params.id);
 
+  if (!linha) {
+    return res.status(404).json({
+      error: {
+        code: 'not_found',
+        message: 'Pagamento não encontrado.',
+      },
+    });
+  }
+
+  const payment = formatarPagamento(linha);
+  
   if (!payment) {
     return res.status(404).json({
       error: { code: 'not_found', message: 'Pagamento não encontrado.' },
