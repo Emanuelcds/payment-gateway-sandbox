@@ -61,14 +61,24 @@ app.post('/v1/payments', (req, res) => {
     });
   }
 
+  if (!Array.isArray(items)) {
+    return res.status(400).json({
+        error: { code: 'invalid_items', message: `Este item deve ser uma lista.` },
+    });
+  }
+  if (!items.every((item) => {
+    return Number.isInteger(item.quantity) && item.quantity > 0 && Number.isInteger(item.unit_amount) && item.unit_amount > 0;
+  
+  })) {
+    return res.status(400).json({
+      error: { code: 'invalid_items', message: 'Este item tem preço ou quantidade inválidos.'}
+    });
+  }
+
   if (items.length > 0) {
     const total = items.reduce((soma, item) => soma + item.quantity * item.unit_amount, 0);
-    if (total !== amount) {
-      return res.status(400).json({
-        error: { code: 'amount_mismatch', message: `A soma dos itens (${total}) difere do amount (${amount}).` },
-      });
-    }
   }
+  
 
   const payment = {
     id: 'pay_' + crypto.randomBytes(8).toString('hex'),
@@ -93,11 +103,11 @@ app.get('/v1/payments', (req, res) => {
   const params = [];
 
   if (req.query.status) {
-    sql += 'WHERE status = ?'  
+    sql += ' WHERE status = ?'  
     params.push(req.query.status);
   }
 
-  sql += 'ORDER BY created DESC';
+  sql += ' ORDER BY created DESC';
 
   const lista = db.prepare(sql).all(...params);
 
@@ -119,9 +129,7 @@ app.get('/v1/payments/:id', (req, res) => {
 
 // Confirmar pagamento com cartão de teste
 app.post('/v1/payments/:id/confirm', async (req, res) => {
-  const linha = db.prepare(
-    'SELECT * FROM payments WHERE id = ?'
-  ).get(req.params.id);
+  const linha = db.prepare('SELECT * FROM payments WHERE id = ?').get(req.params.id);
 
   if (!linha) {
     return res.status(404).json({
@@ -133,12 +141,6 @@ app.post('/v1/payments/:id/confirm', async (req, res) => {
   }
 
   const payment = formatarPagamento(linha);
-  
-  if (!payment) {
-    return res.status(404).json({
-      error: { code: 'not_found', message: 'Pagamento não encontrado.' },
-    });
-  }
 
   if (!['requires_payment_method', 'failed'].includes(payment.status)) {
     return res.status(409).json({
@@ -173,20 +175,24 @@ app.post('/v1/payments/:id/confirm', async (req, res) => {
   if (expired) {
     payment.status = 'failed';
     payment.failure = { code: 'expired_card', message: 'Cartão expirado.' };
+    payment.paid_at = null;
   } else if (!rule.ok) {
     payment.status = 'failed';
     payment.failure = { code: rule.code, message: rule.message };
+    payment.paid_at = null;
   } else {
     payment.status = 'succeeded';
     payment.failure = null;
     payment.paid_at = new Date().toISOString();
   }
 
+  db.prepare('UPDATE payments SET status = ?, failure = ?, paid_at = ?, card = ? WHERE id = ?').run(payment.status, JSON.stringify(payment.failure), payment.paid_at, JSON.stringify(payment.card), payment.id);
+
   res.json(payment);
 });
 
 app.post('/v1/payments/:id/cancel', (req, res) => {
-  const payment = payments.get(req.params.id);
+  const payment = db.prepare('SELECT * FROM payments WHERE id = ?').get(req.params.id);
 
   if (!payment) {
     return res.status(404).json({
@@ -201,11 +207,14 @@ app.post('/v1/payments/:id/cancel', (req, res) => {
   }
 
   payment.status = 'canceled';
-  res.json(payment);
+  
+  db.prepare('UPDATE payments SET status = ? WHERE id = ?').run(payment.status, payment.id);
+
+  res.json(formatarPagamento(payment));
 });
 
 app.post('/v1/payments/:id/refund', (req, res) => {
-  const payment = payments.get(req.params.id);
+  const payment = db.prepare('SELECT * FROM payments WHERE id = ?').get(req.params.id);
 
   if (!payment) {
     return res.status(404).json({
@@ -220,7 +229,8 @@ app.post('/v1/payments/:id/refund', (req, res) => {
   } else {
     payment.status = 'refunded';
     payment.refunded_at = new Date().toISOString();
-    res.json(payment);
+    db.prepare('UPDATE payments SET status = ?, refunded_at = ? WHERE id = ?').run(payment.status, payment.refunded_at, payment.id)
+    res.json(formatarPagamento(payment));
   }
 });
 
