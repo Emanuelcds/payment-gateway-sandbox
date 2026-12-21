@@ -22,8 +22,8 @@ function formatarPagamento(linha) {
     ...linha, 
     customer: JSON.parse(linha.customer),
     items: JSON.parse(linha.items),
-    card: JSON.parse(linha.card),
-    failure: JSON.parse(linha.failure),
+    card: linha.card ? JSON.parse(linha.card) : null,
+    failure: linha.failure ? JSON.parse(linha.failure) : null,
   };
 }
 
@@ -74,11 +74,14 @@ app.post('/v1/payments', (req, res) => {
       error: { code: 'invalid_items', message: 'Este item tem preço ou quantidade inválidos.'}
     });
   }
-
-  if (items.length > 0) {
-    const total = items.reduce((soma, item) => soma + item.quantity * item.unit_amount, 0);
-  }
   
+  const total = items.reduce((soma, item) => soma + item.quantity * item.unit_amount, 0);
+  
+  if (total !== amount) {
+    return res.status(400).json({
+      error: {code: 'invalid_items', message: `O total deve ser do mesmo valor do amount.`}
+    });
+  }
 
   const payment = {
     id: 'pay_' + crypto.randomBytes(8).toString('hex'),
@@ -200,7 +203,7 @@ app.post('/v1/payments/:id/cancel', (req, res) => {
     });
   };
 
-  if (payment.status !== 'requires_payment_method') {
+  if (!['requires_payment_method', 'failed'].includes(payment.status)) {
     return res.status(409).json({
       error: { code: 'invalid_state', state: payment.status, message: `Pagamento já está "${payment.status}".`}
     });
