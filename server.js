@@ -250,6 +250,10 @@ app.use((req, res) => {
   });
 });
 
-app.listen(PORT, () => {
-  console.log(`Rodando em http://localhost:${PORT}`);
-});
+if (require.main === module) {
+  app.listen(PORT, () => {
+    console.log(`Rodando em http://localhost:${PORT}`);
+  });
+}  
+
+module.exports = app;
