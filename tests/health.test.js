@@ -21,7 +21,7 @@ describe('POST /v1/payments', () => {
 });
 
 describe('Autenticação da API', () => {
-    test('deve reseitar requisição sem API Key', async () => {
+    test('deve rejeitar requisição sem API Key', async () => {
         const response = await request(app)
         .get('/v1/payments');
     
