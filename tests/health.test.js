@@ -86,6 +86,52 @@ describe('POST /v1/payments', () => {
 
         expect(response.status).toBe(400);
         expect(response.body.error.code).toBe('invalid_items')
+    });
+    test('deve aceitar criar pagamento válido', async () => {
+        const response = await request(app)
+        .post('/v1/payments')
+        .set('Authorization', `Bearer ${API_KEY}`)
+        .send({ amount: 10, customer: { name: 'Joao Teste', email: 'joao@example.com' }, items: [{ quantity: 2, unit_amount: 5 }] });
+
+        expect(response.status).toBe(201);
+        expect(response.body.status).toBe('requires_payment_method');
+    });
+    test('o ID deve começar com pay...', async () => {
+        const response = await request(app)
+        .post('/v1/payments')
+        .set('Authorization', `Bearer ${API_KEY}`)
+        .send({ amount: 10, customer: { name: 'Joao Teste', email: 'joao@example.com' }, items: [{ quantity: 2, unit_amount: 5 }] });
+
+        const paymentId = response.body.id; 
+        
+        expect(response.status).toBe(201);
+        expect(paymentId.startsWith('pay_')).toBe(true);
+    })
+});
+
+describe('GET /v1/payments/:id', () => {
+    test('consultar pagamento pelo id', async () => {
+        const response = await request(app)
+        .post('/v1/payments')
+        .set('Authorization', `Bearer ${API_KEY}`)
+        .send({ amount:10, customer: { name: 'Joao Teste', email: 'joao@example.com' }, items: [{ quantity: 2, unit_amount: 5 }] });
+
+        const paymentId = response.body.id;
+
+        const consulta = await request(app)
+        .get(`/v1/payments/${paymentId}`)
+        .set('Authorization', `Bearer ${API_KEY}`);
+
+        expect(consulta.status).toBe(200);
+        expect(consulta.body.id).toBe(paymentId);
+    });
+    test('consultar pagamento inexistente', async () => {
+        const response = await request(app)
+        .get(`/v1/payments/pay_id_inexistente`)
+        .set('Authorization', `Bearer ${API_KEY}`);
+
+        expect(response.status).toBe(404);
+        expect(response.body.error.code).toBe('not_found');
     })
 });
 
