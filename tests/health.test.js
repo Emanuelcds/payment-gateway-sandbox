@@ -132,7 +132,70 @@ describe('GET /v1/payments/:id', () => {
 
         expect(response.status).toBe(404);
         expect(response.body.error.code).toBe('not_found');
-    })
+    });
+});
+
+describe('GET /v1/payments', () => {
+    test('listar pagamentos', async () => {
+        const response = await request(app)
+        .get('/v1/payments')
+        .set('Authorization', `Bearer ${API_KEY}`);
+    
+        expect(response.status).toBe(200)
+    });
+    test('pagamento recém-criado deve aparecer na listagem', async () => {
+        const response = await request(app)
+        .post('/v1/payments')
+        .set('Authorization', `Bearer ${API_KEY}`)
+        .send({ amount:10, customer: { name: 'Joao Teste', email: 'joao@example.com' }, items: [{ quantity: 2, unit_amount: 5 }] });
+
+        const paymentId = response.body.id;
+
+        const consulta = await request(app)
+        .get('/v1/payments')
+        .set('Authorization', `Bearer ${API_KEY}`);
+
+        expect(consulta.body.data.some(item => item.id === paymentId)).toBe(true);
+    });
+});
+
+describe('Ciclo de vida do pagamento', () => {
+    test('Confirmar pagamento com cartão aprovado', async () => {
+        const response = await request(app)
+        .post('/v1/payments')
+        .set('Authorization', `Bearer ${API_KEY}`)
+        .send({ amount:10, customer: { name: 'Joao Teste', email: 'joao@example.com' }, items: [{ quantity: 2, unit_amount: 5 }] });
+        
+        expect(response.status).toBe(201);
+
+        const paymentId = response.body.id
+
+        const pagamento = await request(app)
+        .post(`/v1/payments/${paymentId}/confirm`)
+        .set('Authorization', `Bearer ${API_KEY}`)
+        .send({ "card": { "number": "4242424242424242", "exp_month": 12, "exp_year": 2030, "cvc": "123" } });
+
+        expect(pagamento.status).toBe(200);
+        expect(pagamento.body.status).toBe('succeeded');
+    });
+    test('Recusar pagamento com cartão inválido', async () => {
+        const response = await request(app)
+        .post('/v1/payments')
+        .set('Authorization', `Bearer ${API_KEY}`)
+        .send({ amount:10, customer: { name: 'Joao Teste', email: 'joao@example.com' }, items: [{ quantity: 2, unit_amount: 5 }] });
+        
+        expect(response.status).toBe(201);
+
+        const paymentId = response.body.id
+
+        const pagamento = await request(app)
+        .post(`/v1/payments/${paymentId}/confirm`)
+        .set('Authorization', `Bearer ${API_KEY}`)
+        .send({ "card": { "number": "4000000000000002", "exp_month": 12, "exp_year": 2030, "cvc": "123" } });
+
+        expect(pagamento.status).toBe(200);
+        expect(pagamento.body.status).toBe('failed');
+    });
 });
 
 describe('Autenticação da API', () => {
